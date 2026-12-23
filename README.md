@@ -5,11 +5,18 @@
 
 Watch a movie full screen and keep a small view of your call in the corner. Choose a window, drag around the part you care about, and move the floating picture wherever it fits. Only your view changes.
 
+https://github.com/user-attachments/assets/bde610d7-15fa-47d6-854d-7a654a1522f6
+
+<details>
+<summary>View screenshots of the crop tool and floating window</summary>
+
 <p align="center">
   <img src="docs/selection.png" width="62%" alt="Drawing a crop around tile D in the sample window">
   &nbsp;&nbsp;
   <img src="docs/floating.png" width="30%" alt="Tile D in a small floating window with Crop and Close controls">
 </p>
+
+</details>
 
 <p align="center"><a href="https://buymeacoffee.com/kedorek"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="Buy me a coffee" height="30"></a></p>
 
