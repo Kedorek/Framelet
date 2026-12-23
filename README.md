@@ -11,6 +11,8 @@ Watch a movie full screen and keep a small view of your call in the corner. Choo
   <img src="docs/floating.png" width="30%" alt="Tile D in a small floating window with Crop and Close controls">
 </p>
 
+<p align="center"><a href="https://buymeacoffee.com/kedorek"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="Buy me a coffee" height="30"></a></p>
+
 ## Install
 
 Choose a download from [GitHub Releases](https://github.com/Kedorek/Framelet/releases).
