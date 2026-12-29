@@ -86,3 +86,22 @@ controller.preview(sample())
 view.cancelOperation(nil)
 precondition(controller.frame == nil && !panel.isVisible)
 print("Small panel, multi-display geometry, crop cancellation and placement passed")
+
+// The live video layer must align the same top-left crop as the bitmap sample.
+let panelBounds = CGRect(x: 0, y: 0, width: 320, height: 180)
+for flipped in [true, false] {
+  for x: CGFloat in [0, 0.25, 0.5] {
+    for y: CGFloat in [0, 0.25, 0.5] {
+      let region = CGRect(x: x, y: y, width: 0.5, height: 0.5)
+      let surface = videoRect(region, in: panelBounds, flipped: flipped)
+      precondition(surface.size == CGSize(width: 640, height: 360))
+      precondition(surface.contains(panelBounds))
+      precondition(surface.minX == -640 * x)
+      precondition(surface.minY == -360 * (flipped ? y : 0.5 - y))
+    }
+  }
+}
+let full = CGRect(x: 0, y: 0, width: 1, height: 1)
+precondition(videoRect(full, in: panelBounds, flipped: false) == panelBounds)
+precondition(controller.video == nil && controller.liveSize == nil)
+print("Live crop geometry, coordinate systems and inactive renderer passed")
