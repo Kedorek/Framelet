@@ -20,6 +20,8 @@ https://github.com/user-attachments/assets/bde610d7-15fa-47d6-854d-7a654a1522f6
 
 <p align="center"><a href="https://buymeacoffee.com/kedorek"><img src="https://img.shields.io/badge/Buy_me_a_coffee-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000000" alt="Buy me a coffee" height="30"></a></p>
 
+[🍿 What's new on main](CHANGELOG.md) · The latest performance improvements are available from source. The 1.0.0 downloads still use the original renderer.
+
 ## Install
 
 Choose a download from [GitHub Releases](https://github.com/Kedorek/Framelet/releases).
