@@ -10,7 +10,21 @@ func cropRect(_ a: CGPoint, _ b: CGPoint, in area: CGRect) -> CGRect? {
     width: r.width / area.width, height: r.height / area.height)
 }
 func pixels(_ r: CGRect, _ frame: CGImage) -> CGRect {
-  r.applying(CGAffineTransform(scaleX: CGFloat(frame.width), y: CGFloat(frame.height))).integral
+  pixelRect(r, CGSize(width: frame.width, height: frame.height))
+}
+
+func pixelRect(_ r: CGRect, _ size: CGSize) -> CGRect {
+  r.applying(CGAffineTransform(scaleX: size.width, y: size.height)).integral.intersection(
+    CGRect(origin: .zero, size: size))
+}
+
+// Clip the scaled live surface at the panel edges. No bitmap is copied.
+func videoRect(_ crop: CGRect, in panel: CGRect, flipped: Bool) -> CGRect {
+  let w = panel.width / crop.width
+  let h = panel.height / crop.height
+  return CGRect(
+    x: panel.minX - crop.minX * w, y: panel.minY - (flipped ? crop.minY : 1 - crop.maxY) * h,
+    width: w, height: h)
 }
 
 // Preserve the nearest screen corner and fit a new crop in the previous footprint.

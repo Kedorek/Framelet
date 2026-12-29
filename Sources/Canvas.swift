@@ -29,14 +29,19 @@ final class Canvas: NSView {
     hover = false
     needsDisplay = true
   }
+  override func layout() {
+    super.layout()
+    owner?.layoutVideo(in: self)
+  }
+
   var area: CGRect {
-    guard let f = owner.frame else { return .zero }
+    guard let source = owner.sourceSize else { return .zero }
     return AVMakeRect(
-      aspectRatio: CGSize(width: f.width, height: f.height),
+      aspectRatio: source,
       insideRect: bounds.insetBy(dx: 14, dy: 10).offsetBy(dx: 0, dy: -20).insetBy(dx: 0, dy: 20))
   }
   override func resetCursorRects() {
-    if !floating && owner?.frame != nil { addCursorRect(area, cursor: .crosshair) }
+    if !floating && owner?.sourceSize != nil { addCursorRect(area, cursor: .crosshair) }
     for (r, _) in buttons { addCursorRect(r, cursor: .pointingHand) }
   }
   func button(_ title: String, _ r: CGRect, _ primary: Bool = false, _ action: @escaping () -> Void)
@@ -51,12 +56,18 @@ final class Canvas: NSView {
     buttons.removeAll()
     let w = bounds.width
     let h = bounds.height
-    ink.setFill()
-    bounds.fill()
     let ctx = NSGraphicsContext.current!.cgContext
-    if let f = owner.frame {
+    if owner.liveSize != nil {
+      ctx.clear(bounds)
+    } else {
+      ink.setFill()
+      bounds.fill()
+    }
+    if owner.sourceSize != nil {
       if floating {
-        if let part = f.cropping(to: pixels(owner.region, f)) { ctx.draw(part, in: bounds) }
+        if let f = owner.frame, let part = f.cropping(to: pixels(owner.region, f)) {
+          ctx.draw(part, in: bounds)
+        }
         if hover && w >= 90 && h >= 40 {
           button("Crop", CGRect(x: 6, y: h - 32, width: 48, height: 26)) { [weak owner] in
             owner?.edit()
@@ -66,7 +77,7 @@ final class Canvas: NSView {
           }
         }
       } else {
-        ctx.draw(f, in: area)
+        if let f = owner.frame { ctx.draw(f, in: area) }
         label(
           owner.priorPanel == nil
             ? "Drag around the part you want to keep"
@@ -107,7 +118,7 @@ final class Canvas: NSView {
     }
   }
   override func cancelOperation(_ sender: Any?) {
-    if !floating && owner.frame != nil { owner.cancelCrop() }
+    if !floating && owner.sourceSize != nil { owner.cancelCrop() }
   }
   // Small pictures keep all controls accessible without covering the video.
   override func menu(for event: NSEvent) -> NSMenu? {
@@ -128,7 +139,7 @@ final class Canvas: NSView {
     }
     if floating {
       window?.performDrag(with: event)
-    } else if owner.frame != nil && area.contains(p) {
+    } else if owner.sourceSize != nil && area.contains(p) {
       start = p
       current = p
     }

@@ -1,5 +1,5 @@
+import AVFoundation
 import Cocoa
-import CoreImage
 import ScreenCaptureKit
 
 final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
@@ -15,7 +15,12 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
   let tile = Canvas()
   let picker = SCContentSharingPicker.shared
   var stream: SCStream?
-  let context = CIContext(options: [.cacheIntermediates: false])
+  // Keep live frames in the video compositor. CGImage is only used by the static sample.
+  var video: AVSampleBufferDisplayLayer?
+  var liveSize: CGSize?
+  var sourceSize: CGSize? {
+    liveSize ?? frame.map { CGSize(width: $0.width, height: $0.height) }
+  }
   let queue = DispatchQueue(label: "Framelet.capture")
   // Drop frames when the main thread is still presenting the last one.
   let gate = DispatchSemaphore(value: 1)
@@ -45,17 +50,16 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     main.isReleasedWhenClosed = false
     main.delegate = self
     main.appearance = NSAppearance(named: .darkAqua)
-    main.contentView = canvas
-    pip.contentView = tile
+    install(canvas, in: main)
+    install(tile, in: pip)
     pip.hidesOnDeactivate = false
     pip.level = .floating
     pip.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
     pip.isOpaque = false
     pip.backgroundColor = .clear
     pip.hasShadow = true
-    tile.wantsLayer = true
-    tile.layer?.cornerRadius = 10
-    tile.layer?.masksToBounds = true
+    pip.contentView?.layer?.cornerRadius = 10
+    pip.contentView?.layer?.masksToBounds = true
     var config = SCContentSharingPickerConfiguration()
     config.allowedPickerModes = [.singleWindow]
     config.excludedBundleIDs = [Bundle.main.bundleIdentifier ?? "org.frameletapp.Framelet"]
@@ -65,6 +69,39 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     main.center()
     front()
   }
+  private func install(_ overlay: Canvas, in window: NSWindow) {
+    let host = NSView(frame: window.contentView!.bounds)
+    host.wantsLayer = true
+    host.layer?.backgroundColor = ink.cgColor
+    host.layer?.masksToBounds = true
+    window.contentView = host
+    overlay.frame = host.bounds
+    overlay.autoresizingMask = [.width, .height]
+    overlay.wantsLayer = true
+    host.addSubview(overlay)
+  }
+
+  func layoutVideo(in overlay: Canvas) {
+    guard let video, let host = overlay.superview?.layer, video.superlayer === host else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    if overlay.floating {
+      video.frame = videoRect(region, in: overlay.bounds, flipped: host.isGeometryFlipped)
+    } else {
+      video.frame = overlay.area
+    }
+    CATransaction.commit()
+  }
+
+  private func attachVideo(to overlay: Canvas) {
+    guard let video, let host = overlay.superview?.layer else { return }
+    CATransaction.begin()
+    CATransaction.setDisableActions(true)
+    host.insertSublayer(video, at: 0)
+    layoutVideo(in: overlay)
+    CATransaction.commit()
+  }
+
   func front() {
     main.makeFirstResponder(canvas)
     main.makeKeyAndOrderFront(nil)
@@ -91,6 +128,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     stream = nil
     old?.stopCapture(completionHandler: nil)
     pip.orderOut(nil)
+    video?.removeFromSuperlayer()
+    video?.sampleBufferRenderer.flush()
+    video = nil
+    liveSize = nil
     frame = nil
     priorPanel = nil
     tile.hover = false
@@ -117,7 +158,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     edit()
   }
   @objc func edit() {
-    guard let f = frame else { return }
+    guard let sizeInPixels = sourceSize else { return }
     if pip.isVisible { priorPanel = pip.frame }
     let screen =
       (pip.isVisible ? pip.screen : main.screen)?.visibleFrame ?? NSScreen.main!.visibleFrame
@@ -126,10 +167,11 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     canvas.buttons.removeAll()
     pip.orderOut(nil)
     let size = AVMakeRect(
-      aspectRatio: CGSize(width: f.width, height: f.height),
+      aspectRatio: sizeInPixels,
       insideRect: CGRect(x: 0, y: 0, width: screen.width * 0.8, height: screen.height * 0.76)
     ).size
     main.setContentSize(NSSize(width: max(460, size.width + 28), height: size.height + 60))
+    attachVideo(to: canvas)
     main.setFrameOrigin(
       CGPoint(x: screen.midX - main.frame.width / 2, y: screen.midY - main.frame.height / 2))
     front()
@@ -140,10 +182,10 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     if priorPanel != nil { show(region) } else { stop() }
   }
   func show(_ crop: CGRect) {
-    guard let f = frame else { return }
+    guard let sizeInPixels = sourceSize else { return }
     region = crop
     let screen = (main.screen ?? NSScreen.main!).visibleFrame
-    let aspect = pixels(crop, f).size
+    let aspect = pixelRect(crop, sizeInPixels).size
     let target = panelFrame(aspect: aspect, on: screen, previous: priorPanel)
     priorPanel = nil
     tile.buttons.removeAll()
@@ -151,6 +193,7 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     pip.contentMinSize = CGSize(width: min(54, target.width), height: min(36, target.height))
     pip.contentAspectRatio = aspect
     pip.setFrame(target, display: true)
+    attachVideo(to: tile)
     main.orderOut(nil)
     pip.orderFrontRegardless()
     tile.needsDisplay = true
@@ -227,18 +270,23 @@ final class Controller: NSObject, NSApplicationDelegate, NSWindowDelegate,
     guard status == .complete, let pb = buffer.imageBuffer,
       gate.wait(timeout: .now()) == .success
     else { return }
-    let ci = CIImage(cvPixelBuffer: pb)
-    let image = context.createCGImage(ci, from: ci.extent)
+    let size = CGSize(width: CVPixelBufferGetWidth(pb), height: CVPixelBufferGetHeight(pb))
     DispatchQueue.main.async {
       defer { self.gate.signal() }
-      guard self.stream === stream, let image else { return }
-      let first = self.frame == nil
-      self.frame = image
-      if first {
+      guard self.stream === stream else { return }
+      if self.video == nil {
+        self.liveSize = size
+        let layer = AVSampleBufferDisplayLayer()
+        layer.videoGravity = .resize
+        self.video = layer
         self.edit()
-      } else {
-        (self.pip.isVisible ? self.tile : self.canvas).needsDisplay = true
       }
+      guard let renderer = self.video?.sampleBufferRenderer else { return }
+      if renderer.status == .failed || renderer.requiresFlushToResumeDecoding { renderer.flush() }
+      guard renderer.isReadyForMoreMediaData else { return }
+      // A live preview should never queue frames against the source clock.
+      buffer.sampleAttachments[0][.displayImmediately] = true
+      renderer.enqueue(buffer)
     }
   }
 }
