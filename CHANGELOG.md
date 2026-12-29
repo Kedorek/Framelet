@@ -1,6 +1,6 @@
 # Framelet changelog
 
-## Unreleased · Movie night, lighter on the Mac 🍿
+## Framelet 1.0.1 · Movie night, lighter on the Mac 🍿
 
 Keeping a tiny call in the corner used to mean turning the **entire window** into a new image up to 30 times a second. Framelet now sends live frames straight to the macOS video renderer and clips the view to your selection.
 
